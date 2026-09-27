@@ -1,0 +1,25 @@
+{
+  "name": "up-budget",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "concurrently -n api,web -c blue,green \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kirito1432/Up-budget.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Kirito1432/Up-budget/issues"
+  },
+  "homepage": "https://github.com/Kirito1432/Up-budget#readme",
+  "devDependencies": {
+    "concurrently": "^10.0.5"
+  }
+}

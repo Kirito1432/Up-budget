@@ -11,3 +11,13 @@ generator client {
 datasource db {
   provider = "sqlite"
 }
+
+
+model Account {
+  id      String  @id
+  displayName String
+  accountType String
+  ownershipsType  String
+  balancesCents   Int
+
+}
