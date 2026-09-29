@@ -1,23 +1,105 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
+  importFileExtension = "ts"
 }
 
 datasource db {
   provider = "sqlite"
 }
 
-
 model Account {
-  id      String  @id
-  displayName String
-  accountType String
-  ownershipsType  String
-  balancesCents   Int
+  id             String        @id
+  displayName    String
+  accountType    String
+  ownershipsType String
+  balancesCents  Int
+  createdAt      DateTime
+  updatedAt      DateTime
+  transactions   Transaction[]
+}
 
+model Category {
+  id       String @id
+  name     String
+  parentId String
+}
+
+model Transaction {
+  id                 String            @id
+  accountId          String
+  account            Account           @relation(fields: [accountId], references: [id]) //set when money is moved between my owns account
+  transferAccountId  String?
+  status             String
+  rawText            String
+  description        String
+  message            String
+  amountCents        Int
+  foreignAmountCents Int
+  foreignCurrency    Int
+  roundUpCents       Int?
+  cashbackCents      Int
+  upCategoryId       String?
+  upParentCategoryId String?
+  transactionType    String
+  cardPurchaseMethod String?
+  localAt            String
+  settleAt           DateTime?
+  createdAt          DateTime
+  syncedAt           DateTime
+  tags               TransactionTag[]
+  override           CategoryOverride?
+
+  @@index([localAt])
+  @@index([createdAt])
+  @@index([accountId])
+}
+
+model TransactionTag {
+  transactionId String
+  tag           String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@id([transactionId, tag])
+}
+
+model CategoryOverride {
+  transactionId String      @id
+  categoryId    String
+  syncedToUp    Boolean     @default(false)
+  updatedAat    DateTime    @updatedAt
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+}
+
+model MerchantRule {
+  id            Int      @id @default(autoincrement())
+  matchText     String //Case sensitive
+  matchField    String   @default("description")
+  setCategoryId String?
+  markAsIncome  Boolean  @default(false)
+  priority      Int      @default(100)
+  createdAt     DateTime @default(now())
+}
+
+model Budget {
+  id                Int     @id @default(autoincrement())
+  categoryId        String?
+  tag               String?
+  monthlyLimitCents Int
+  startMonth        String
+  rollover          Boolean @default(false)
+}
+
+model SyncAt {
+  id             Int      @id @default(1)
+  lastSyncedAt   DateTime
+  lastFullSyncAt DateTime
+  status         String   @default("never") //never || running || ok || error
+  error          String?
+}
+
+model AlertSent {
+  key    String   @id
+  sentAt DateTime @default(now())
 }
