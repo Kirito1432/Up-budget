@@ -1,4 +1,4 @@
-const baseURL = "https://api.up.com/api/v1";
+const baseURL = "https://api.up.com.au/api/v1";
 const MAX_RETRIES = 5;
 const PAGE_SIZE = 100;
 
@@ -28,7 +28,7 @@ function getToken() {
 function buildUrl(pathOrURL, query) {
     let url;
 
-    if (pathOrURL.startWith("https")) {
+    if (pathOrURL.startsWith("https")) {
         url = new URL(pathOrURL);   //already a full link
     } else {
         url = new URL(baseURL + pathOrURL)      //append to the base url if it's a short link
@@ -67,25 +67,25 @@ function shouldRetry(status, attempt) {
  * @param {*} attempt number of attempt
  * @returns response from Up
  */
-export async function upFetch(pathOrURL, options = {}, attempt = 1){
-    const {method = "GET", body, query} = options;
+export async function upFetch(pathOrURL, options = {}, attempt = 1) {
+    const { method = "GET", body, query } = options;
     const url = buildUrl(pathOrURL);
 
     //Header that contain the bearer token is compulsary when making request to Up server
-    const headers = {Authorization: `Bearer ${getToken()}`};
-    if(body){
+    const headers = { Authorization: `Bearer ${getToken()}` };
+    if (body) {
         headers["Content_Type"] = "application/json";
     }
 
     //Making the request and wait for the response
     const response = await fetch(url, {
-        method : method, 
-        headers: headers, 
-        body: body? JSON.stringify(body) : undefined
+        method: method,
+        headers: headers,
+        body: body ? JSON.stringify(body) : undefined
     });
 
     //Temporary error: wait and try again with double wait time each time
-    if(shouldRetry(response.status, attempt)){
+    if (shouldRetry(response.status, attempt)) {
         const waitTime = 1000 * Math.pow(2, attempt - 1)
         console.warn(`Up API returned ${response.status}, retrying in ${waitTime}ms`)
         await sleep(waitTime);
@@ -93,15 +93,102 @@ export async function upFetch(pathOrURL, options = {}, attempt = 1){
     }
 
     //Any other error: Strop and report what Up said
-    if(!response.ok){
+    if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Up API ${response.status} on ${url.pathname}: ${errorText}`)
     }
 
     //204 = Succesfull response with no content
-    if(response.status = 204){
+    if (response.status == 204) {
         return null;
     }
 
     return response.json();
 }
+
+/**
+ * 
+ * @param {*} path The url or path that need to be fetch from
+ * @param {*} query Object of URL parameters
+ * @returns 
+ */
+
+//This function is design to fetch all of the data recieve from Up bank
+//The data can contain the 'link' data field which include the more data
+export async function fetchAll(path, query) {
+    let page = await upFetch(path, { query });
+    const allItems = [...page.data]
+
+    //While the page return by the api contain link and link.next
+    while (page.link && page.link.next) {
+        //Fetch the 'next' link
+        page = await upFetch(page.link.next);
+        allItems.push(...page.data);
+    }
+
+    return allItems;
+}
+
+
+//----------Helper----------------
+
+//Check if the bearer token work and return Up's ping response
+export function ping() {
+    return upFetch("/util/ping")
+}
+
+//Fetch all the Up account (spending, save....)
+export function getAccounts() {
+    return fetchAll("/accounts", { "page[size]": PAGE_SIZE });
+}
+
+//Return all the categories
+export async function getCategories() {
+    const response = await upFetch('/categories');
+    return response.data;
+}
+
+//Fetch all transactions, also can choose a range between 2 dates
+export function getTransactions({ since, until } = {}) {
+    return fetchAll("/transactions", {
+        "page[size]": PAGE_SIZE,
+        "filter[since]": since,
+        "filter[until]": until
+    });
+}
+
+//Retrieve 1 transaction by id
+export async function getOneTransaction(id) {
+    const response = await upFetch(`/transactions/${id}`);
+    return response.data;
+}
+
+//Set a category for a transaction
+export function setCategory(transactionId, categoryId) {
+    let data = null;
+    if (categoryId) {
+        data = { type: "categories", id: categoryId }
+    }
+
+    return upFetch(`/transactions/${transactionId}/relationships/category`,
+        {
+            method: "PATCH",
+            body: { data: data }
+        });
+}
+
+//Add tag to a transaction
+export function addTags(transactionId, tags) {
+    const data = tags.map((tagId) => ({ type: "tags", id: tagId }));
+    return upFetch(`/transactions/${transactionId}/relationships/tags`,
+        {
+            method: "POST",
+            body: { data: data }
+        }
+    )
+}
+
+
+
+
+
