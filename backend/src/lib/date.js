@@ -2,13 +2,13 @@ const timeZone = process.env.APP_TIMEZONE ?? "Australia/Adelaide"
 
 
 //Convert to date in Adelaide from Date format from Up bank: 2026-10-03T11:42:14+10:00 -> "2026-10-3"
-export function toLocaleDate(value) {
+export function toLocalDate(value) {
     return new Intl.DateTimeFormat("en-CA", {
         timeZone: timeZone, year: "numeric", month: "2-digit", day: "2-digit"
     }).format(new Date(value));
 }
 
-export const today = () => toLocaleDate(new Date());
+export const today = () => toLocalDate(new Date());
 export const currentMonth = () => today().slice(0, 7);
 
 
