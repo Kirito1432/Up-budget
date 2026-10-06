@@ -19,6 +19,11 @@ function chunk(list, size) {
 
 let running = false;
 
+/**
+ * 
+ * @param {*} transaction 1 transaction response from Up API
+ * @returns a JSON object that is mapped according to the schema
+ */
 //Turn 1 transaction from Up into one database row + its tags
 export function mapTransaction(transaction) {
     const attributes = transaction.attributes;
@@ -47,3 +52,52 @@ export function mapTransaction(transaction) {
         tags: relationships.tags.data.map((t) => t.id),
     };
 }
+
+/**
+ * 
+ * @param {*} account List of account that need to be put in the database
+ * The function will create or update the Account table base on if the acc.id is already exist
+ */
+
+async function saveAccounts(account) {
+    for (acc in account) {
+        const attributes = acc.attributes;
+        const data = {
+            displayName: attributes.displayName,
+            balanceCents: attributes.balance.valueInBaseUnit
+        }
+
+        await prisma.account.upsert({
+            create: {
+                id: acc.id,
+                accountType: attributes.accountType,
+                ownershipsType: attributes.ownershipsType,
+                createdAt: new Date(attributes.createdAt), ...data
+            },
+            update: data,
+            where: { id: acc.id }
+        })
+    }
+}
+
+/**
+ * 
+ * @param {*} categories List of categories from Up API
+ * The function will create or update the Account table base on if the c.id is already exist
+ */
+async function saveCategories(categories) {
+    for (c in categories) {
+        const data = {
+            name: c.attributes.name,
+            parentId: c.relationships.parent.data?.id ?? null
+        }
+        await prisma.category.upsert({
+            where: c.id,
+            create: {
+                id: c.id, ...data
+            },
+            udpate: data
+        })
+    }
+}
+
