@@ -101,3 +101,55 @@ async function saveCategories(categories) {
     }
 }
 
+//transaction save per database
+const BATCH_SIZE = 200;
+
+//Primsa defaul is only 5s which is too short for a big sync
+const BATCH_TIMEOUT_MS = 30000
+
+const SYNC_STATE_ID = 1;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000
+
+
+async function saveOneTransaction(db, upTransation, syncedAt) {
+    //Spit Id and tags, everything left is a column in the transaction table
+    const { id, tag, ...columns } = mapTransaction(upTransation)
+
+    //Doing the insertion or update of the transation here
+    await db.transaction.upsert({
+        where: { id: id },
+        create: { id: id, ...columns, syncedAt: syncedAt },
+        update: { ...columns, syncedAt: syncedAt },
+    });
+
+
+    //Remove the old tag and add the current one in
+    await db.transactionTag.deleteMany({ where: { transactionId: id } });
+
+    if (tags.length > 0) {
+        const tagsRow = tag.map((tag) => ({ transactionId: id, tag: tag }))
+        await db.transactionTag.createMany({ data: tagsRow })
+    }
+}
+
+/**
+ * 
+ * @param {} transactions list of transactions from Up API 
+ * @returns length of the transaction list
+ */
+export async function saveTransactions(transactions) {
+    //Save every transaction from Up api 200 at a time
+    //Each batch runs inside one database transaction and the whole batch is rollback if anything fail
+
+    const syncedAt = new Date()
+    const batches = chunk(transactions, BATCH_SIZE);
+
+    for (const batch of batches) {
+        await prisma.$transaction(async (db) => {
+            for (const upTransaction of batch) {
+                await saveOneTransaction(db, upTransaction, syncedAt)
+            }
+        }, { timeout: BATCH_TIMEOUT_MS })
+    }
+    return transactions.length;
+}
