@@ -153,3 +153,33 @@ export async function saveTransactions(transactions) {
     }
     return transactions.length;
 }
+
+//Remove a pending transaction since it can be dissapear from Up
+//If the database still have the transaction that UP no longer return then delete it form database
+async function removeDeletedHeld(fetched, since){
+    const fetchedIds = new Set(fetched.map((t) => t.id));
+
+    //Only check the same data range we jsut fetch from Up
+    const where = {status : HELD};
+    if(since){
+        where.createAt = {gte: new Date(since)}
+    }
+
+    //Localheld will search the database where the status id HELD
+    const localHeld = await prisma.transaction.findMany({where: where, select: {id: true}});
+
+    //goneId will hold the transaction that are not returned from Up
+    const goneIds = [];
+    for(const row of localHeld){
+        if(fetchedIds.has(row.id)){
+            goneIds.push(row.id);
+        }
+    }
+
+    if(goneIds.length > 0){
+        await prisma.transaction.deleteMany({where : {id : {in : goneIds}}});
+    }
+
+    return goneIds.length
+}
+
