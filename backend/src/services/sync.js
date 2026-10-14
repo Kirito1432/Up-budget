@@ -5,7 +5,7 @@ import { toLocalDate } from "../lib/date.js"
 const RECHECK_DAYS = 14;
 
 //Money will be display in cent
-const cents = (money) => { money ? money.valueInBaseUnit() : null };
+const cents = (money) => (money ? money.valueInBaseUnit : null );
 
 //Split a list into smaller list of "size" item
 //chunk([1,2,3,4,5], 2) -> [[1,2],[3,4], [5]]
@@ -31,16 +31,16 @@ export function mapTransaction(transaction) {
 
     return {
         id: transaction.id,
-        accountId: relationships.data.id,
+        accountId: relationships.account.data.id,
         transferAccountId: relationships.transferAccount.data ?? null,
         status: attributes.status,
         rawText: attributes.rawText,
         description: attributes.description,
         message: attributes.message,
-        amountCents: attributes.amount.valueInBaseUnit,
-        foreignAmountCents: attributes.cent(foreignAmount),
+        amountCents: attributes.amount.valueInBaseUnits,
+        foreignAmountCents: cents(attributes.foreignAmount?.amount),
         foreignCurrency: attributes.foreignAmount?.currencyCode ?? null,
-        roundUpCents: cents(attributes.roundUp?.amount),
+        roundUpCents: cents(attributes.roundUp?.amount) ?? null,
         cashbackCents: cents(attributes.cashback?.amount),
         upCategoryId: relationships.category.data?.id ?? null,
         upParentCategoryId: relationships.parentCategory.data?.id ?? null,
@@ -48,8 +48,8 @@ export function mapTransaction(transaction) {
         cardMethod: attributes.cardPurchaseMethod?.method ?? null,
         localDate: toLocalDate(attributes.createdAt),
         createdAt: new Date(attributes.createdAt),
-        settledAt: attributes.settledAt ? new Date(a.settledAt) : null,
-        tags: relationships.tags.data.map((t) => t.id),
+        settledAt: attributes.settledAt ? new Date(attributes.settledAt) : null,
+        tags: relationships.tags.data.map((t) => t.id)
     };
 }
 
@@ -60,11 +60,11 @@ export function mapTransaction(transaction) {
  */
 
 async function saveAccounts(account) {
-    for (acc in account) {
+    for (const acc of account) {
         const attributes = acc.attributes;
         const data = {
             displayName: attributes.displayName,
-            balanceCents: attributes.balance.valueInBaseUnit
+            balanceCents: attributes.balance.valueInBaseUnits
         }
 
         await prisma.account.upsert({
@@ -86,17 +86,17 @@ async function saveAccounts(account) {
  * The function will create or update the Account table base on if the c.id is already exist
  */
 async function saveCategories(categories) {
-    for (c in categories) {
+    for (const c of categories) {
         const data = {
             name: c.attributes.name,
             parentId: c.relationships.parent.data?.id ?? null
         }
         await prisma.category.upsert({
-            where: c.id,
+            where: {id: c.id},
             create: {
                 id: c.id, ...data
             },
-            udpate: data
+            update: data
         })
     }
 }
@@ -113,7 +113,7 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000
 
 async function saveOneTransaction(db, upTransation, syncedAt) {
     //Spit Id and tags, everything left is a column in the transaction table
-    const { id, tag, ...columns } = mapTransaction(upTransation)
+    const { id, tags, ...columns } = mapTransaction(upTransation)
 
     //Doing the insertion or update of the transation here
     await db.transaction.upsert({
@@ -127,7 +127,7 @@ async function saveOneTransaction(db, upTransation, syncedAt) {
     await db.transactionTag.deleteMany({ where: { transactionId: id } });
 
     if (tags.length > 0) {
-        const tagsRow = tag.map((tag) => ({ transactionId: id, tag: tag }))
+        const tagsRow = tags.map((tag) => ({ transactionId: id, tag: tag }))
         await db.transactionTag.createMany({ data: tagsRow })
     }
 }
@@ -160,9 +160,9 @@ async function removeDeletedHeld(fetched, since){
     const fetchedIds = new Set(fetched.map((t) => t.id));
 
     //Only check the same data range we jsut fetch from Up
-    const where = {status : HELD};
+    const where = {status : "HELD"};
     if(since){
-        where.createAt = {gte: new Date(since)}
+        where.createdAt = {gte: new Date(since)}
     }
 
     //Localheld will search the database where the status id HELD
@@ -171,7 +171,7 @@ async function removeDeletedHeld(fetched, since){
     //goneId will hold the transaction that are not returned from Up
     const goneIds = [];
     for(const row of localHeld){
-        if(fetchedIds.has(row.id)){
+        if(!fetchedIds.has(row.id)){
             goneIds.push(row.id);
         }
     }
@@ -182,4 +182,5 @@ async function removeDeletedHeld(fetched, since){
 
     return goneIds.length
 }
+
 
