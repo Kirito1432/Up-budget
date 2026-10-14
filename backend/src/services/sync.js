@@ -183,4 +183,7 @@ async function removeDeletedHeld(fetched, since){
     return goneIds.length
 }
 
+function syncState(){
+    
+}
 

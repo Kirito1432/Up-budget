@@ -24,7 +24,7 @@
     "express": "^5.2.1"
   },
   "devDependencies": {
-    "prisma": "^8.0.0-rc.17",
+    "prisma": "^7.10.0",
     "tsx": "^4.23.15"
   }
 }

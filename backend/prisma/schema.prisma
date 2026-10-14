@@ -23,21 +23,21 @@ model Account {
 model Category {
   id       String @id
   name     String
-  parentId String
+  parentId String?
 }
 
 model Transaction {
   id                 String            @id
   accountId          String
-  account            Account           @relation(fields: [accountId], references: [id]) //set when money is moved between my owns account
-  transferAccountId  String?
+  account            Account           @relation(fields: [accountId], references: [id]) 
+  transferAccountId  String?            //set when money is moved between my owns account
   status             String
   rawText            String
   description        String
-  message            String
+  message            String?
   amountCents        Int
-  foreignAmountCents Int
-  foreignCurrency    Int
+  foreignAmountCents Int?
+  foreignCurrency    String?
   roundUpCents       Int?
   cashbackCents      Int
   upCategoryId       String?
@@ -68,7 +68,7 @@ model CategoryOverride {
   transactionId String      @id
   categoryId    String
   syncedToUp    Boolean     @default(false)
-  updatedAat    DateTime    @updatedAt
+  updatedAt    DateTime    @updatedAt
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
 }
 
@@ -93,8 +93,8 @@ model Budget {
 
 model SyncAt {
   id             Int      @id @default(1)
-  lastSyncedAt   DateTime
-  lastFullSyncAt DateTime
+  lastSyncedAt   DateTime?
+  lastFullSyncAt DateTime?
   status         String   @default("never") //never || running || ok || error
   error          String?
 }
