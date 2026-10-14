@@ -69,12 +69,12 @@ function shouldRetry(status, attempt) {
  */
 export async function upFetch(pathOrURL, options = {}, attempt = 1) {
     const { method = "GET", body, query } = options;
-    const url = buildUrl(pathOrURL);
+    const url = buildUrl(pathOrURL,query);
 
     //Header that contain the bearer token is compulsary when making request to Up server
     const headers = { Authorization: `Bearer ${getToken()}` };
     if (body) {
-        headers["Content_Type"] = "application/json";
+        headers["Content-Type"] = "application/json";
     }
 
     //Making the request and wait for the response
