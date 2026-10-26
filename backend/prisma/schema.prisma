@@ -13,10 +13,10 @@ model Account {
   id             String        @id
   displayName    String
   accountType    String
-  ownershipsType String
-  balancesCents  Int
+  ownershipType  String
+  balanceCents   Int
   createdAt      DateTime
-  updatedAt      DateTime
+  updatedAt      DateTime      @updatedAt
   transactions   Transaction[]
 }
 
@@ -32,26 +32,26 @@ model Transaction {
   account            Account           @relation(fields: [accountId], references: [id]) 
   transferAccountId  String?            //set when money is moved between my owns account
   status             String
-  rawText            String
+  rawText            String?
   description        String
   message            String?
   amountCents        Int
   foreignAmountCents Int?
   foreignCurrency    String?
   roundUpCents       Int?
-  cashbackCents      Int
+  cashbackCents      Int?
   upCategoryId       String?
   upParentCategoryId String?
-  transactionType    String
-  cardPurchaseMethod String?
-  localAt            String
-  settleAt           DateTime?
+  transactionType    String?
+  cardMethod         String?
+  localDate          String
+  settledAt          DateTime?
   createdAt          DateTime
   syncedAt           DateTime
   tags               TransactionTag[]
   override           CategoryOverride?
 
-  @@index([localAt])
+  @@index([localDate])
   @@index([createdAt])
   @@index([accountId])
 }
@@ -91,7 +91,7 @@ model Budget {
   rollover          Boolean @default(false)
 }
 
-model SyncAt {
+model SyncState {
   id             Int      @id @default(1)
   lastSyncedAt   DateTime?
   lastFullSyncAt DateTime?

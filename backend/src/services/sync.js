@@ -2,10 +2,25 @@ import { prisma } from "../lib/prisma.js"
 import { getAccounts, getCategories, getTransactions } from "../lib/upClient.js"
 import { toLocalDate } from "../lib/date.js"
 
+//-------------VARIABLES------------//
 const RECHECK_DAYS = 14;
 
+//transaction save per database
+const BATCH_SIZE = 200;
+
+//Primsa defaul is only 5s which is too short for a big sync
+const BATCH_TIMEOUT_MS = 30000
+
+const SYNC_STATE_ID = 1;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000
+
+let running = false;
+
+
+//-------------------HELPER--------------//
+
 //Money will be display in cent
-const cents = (money) => (money ? money.valueInBaseUnit : null );
+const cents = (money) => (money ? money.valueInBaseUnits : null );
 
 //Split a list into smaller list of "size" item
 //chunk([1,2,3,4,5], 2) -> [[1,2],[3,4], [5]]
@@ -17,42 +32,8 @@ function chunk(list, size) {
     return groups;
 }
 
-let running = false;
 
-/**
- * 
- * @param {*} transaction 1 transaction response from Up API
- * @returns a JSON object that is mapped according to the schema
- */
-//Turn 1 transaction from Up into one database row + its tags
-export function mapTransaction(transaction) {
-    const attributes = transaction.attributes;
-    const relationships = transaction.relationships
-
-    return {
-        id: transaction.id,
-        accountId: relationships.account.data.id,
-        transferAccountId: relationships.transferAccount.data ?? null,
-        status: attributes.status,
-        rawText: attributes.rawText,
-        description: attributes.description,
-        message: attributes.message,
-        amountCents: attributes.amount.valueInBaseUnits,
-        foreignAmountCents: cents(attributes.foreignAmount?.amount),
-        foreignCurrency: attributes.foreignAmount?.currencyCode ?? null,
-        roundUpCents: cents(attributes.roundUp?.amount) ?? null,
-        cashbackCents: cents(attributes.cashback?.amount),
-        upCategoryId: relationships.category.data?.id ?? null,
-        upParentCategoryId: relationships.parentCategory.data?.id ?? null,
-        transactionType: attributes.transactionType,
-        cardMethod: attributes.cardPurchaseMethod?.method ?? null,
-        localDate: toLocalDate(attributes.createdAt),
-        createdAt: new Date(attributes.createdAt),
-        settledAt: attributes.settledAt ? new Date(attributes.settledAt) : null,
-        tags: relationships.tags.data.map((t) => t.id)
-    };
-}
-
+//----------------ACCOUNT--------------------//
 /**
  * 
  * @param {*} account List of account that need to be put in the database
@@ -71,7 +52,7 @@ async function saveAccounts(account) {
             create: {
                 id: acc.id,
                 accountType: attributes.accountType,
-                ownershipsType: attributes.ownershipsType,
+                ownershipType: attributes.ownershipType,
                 createdAt: new Date(attributes.createdAt), ...data
             },
             update: data,
@@ -80,6 +61,8 @@ async function saveAccounts(account) {
     }
 }
 
+
+//---------------CATEGORIES-----------------//
 /**
  * 
  * @param {*} categories List of categories from Up API
@@ -101,15 +84,40 @@ async function saveCategories(categories) {
     }
 }
 
-//transaction save per database
-const BATCH_SIZE = 200;
+//----------------TRANSACTION--------------------//
+/**
+ * 
+ * @param {*} transaction 1 transaction response from Up API
+ * @returns a JSON object that is mapped according to the schema
+ */
+//Turn 1 transaction from Up into one database row + its tags
+export function mapTransaction(transaction) {
+    const attributes = transaction.attributes;
+    const relationships = transaction.relationships
 
-//Primsa defaul is only 5s which is too short for a big sync
-const BATCH_TIMEOUT_MS = 30000
-
-const SYNC_STATE_ID = 1;
-const ONE_DAY_MS = 24 * 60 * 60 * 1000
-
+    return {
+        id: transaction.id,
+        accountId: relationships.account.data.id,
+        transferAccountId: relationships.transferAccount.data?.id ?? null,
+        status: attributes.status,
+        rawText: attributes.rawText,
+        description: attributes.description,
+        message: attributes.message,
+        amountCents: attributes.amount.valueInBaseUnits,
+        foreignAmountCents: cents(attributes.foreignAmount),
+        foreignCurrency: attributes.foreignAmount?.currencyCode ?? null,
+        roundUpCents: cents(attributes.roundUp?.amount) ?? null,
+        cashbackCents: cents(attributes.cashback?.amount),
+        upCategoryId: relationships.category.data?.id ?? null,
+        upParentCategoryId: relationships.parentCategory.data?.id ?? null,
+        transactionType: attributes.transactionType,
+        cardMethod: attributes.cardPurchaseMethod?.method ?? null,
+        localDate: toLocalDate(attributes.createdAt),
+        createdAt: new Date(attributes.createdAt),
+        settledAt: attributes.settledAt ? new Date(attributes.settledAt) : null,
+        tags: relationships.tags.data.map((t) => t.id)
+    };
+}
 
 async function saveOneTransaction(db, upTransation, syncedAt) {
     //Spit Id and tags, everything left is a column in the transaction table
@@ -183,7 +191,81 @@ async function removeDeletedHeld(fetched, since){
     return goneIds.length
 }
 
-function syncState(){
+
+//----------------SYNC---------------//
+
+//Update a single synceState row
+function setSyncState(data){
+    return prisma.syncState.update({where : {id: SYNC_STATE_ID}, data: data })
+}
+
+export async function runSync({full = false} = {}) {
+    //Check if the sync is running or not
+    if(running){
+        throw new Error("A sync is already running");   
+    }
+
+    //If not then change running variable = true
+    running = true;
     
+    //Get sync-state row
+    const state = await prisma.syncState.upsert({
+        where: {id: SYNC_STATE_ID},
+        create: {id : SYNC_STATE_ID},
+        update: {}
+    })
+
+    const neverSyncBefore = !state.lastSyncedAt;
+    const isFull = full || neverSyncBefore;
+    const startedAt = new Date();
+    await setSyncState({status: "running", error : null})
+
+
+    //Start the sync:
+    try {
+
+        //1. Fetching accounts and categories and save to database
+        const [accounts, categories] = await Promise.all([getAccounts(), getCategories()]);
+        await saveAccounts(accounts);
+        await saveCategories(categories);
+
+
+        //2. Transactions
+        
+        //Let since be undefined for the first sync
+        let since;
+        if(!isFull){
+            //Last sync time - 14 days in milisecond unit
+            const sinceMs = state.lastSyncedAt.getTime() - RECHECK_DAYS * ONE_DAY_MS;
+            since = new Date(sinceMs).toISOString();
+        }
+
+        const transactions = await getTransactions({since: since});
+        const saved = await saveTransactions(transactions);
+        const removed = await removeDeletedHeld(transactions, since)
+
+        //3. Record the synce
+        const result = {status: "ok", lastSyncedAt: startedAt}
+        if(isFull){
+            result.lastFullSyncAt = startedAt;
+        }
+
+        await setSyncState(result)
+
+        return { 
+            mode : isFull ? "full" : "incremental",
+            accounts: accounts.length,
+            saved: saved,
+            removed: removed
+        };
+    } catch(err) {
+        //Save the error and set synce state to error
+        await setSyncState({status: "error", error: err.message});
+        throw err;
+    } finally {
+        //Unlock the running variable despite the outcome of the sync
+        running = false;
+    }
+
 }
 

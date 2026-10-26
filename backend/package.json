@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/server.js",
     "start": "tsx src/server.js",
-    "sync": "tsx scripts/sync.js",
-    "sync:full": "tsx scripts/sync.js --full",
+    "sync": "tsx scripts/syncScript.js",
+    "sync:full": "tsx scripts/syncScript.js --full",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",

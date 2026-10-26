@@ -120,9 +120,9 @@ export async function fetchAll(path, query) {
     const allItems = [...page.data]
 
     //While the page return by the api contain link and link.next
-    while (page.link && page.link.next) {
+    while (page.links && page.links.next) {
         //Fetch the 'next' link
-        page = await upFetch(page.link.next);
+        page = await upFetch(page.links.next);
         allItems.push(...page.data);
     }
 
