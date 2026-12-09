@@ -17,20 +17,20 @@ const api = express.Router()
 app.use(express.json());
 
 //Health check 
-api.get('/test', (req, res) => {res.json({ok : true })});
+api.get('/test', (req, res) => { res.json({ ok: true }) });
 
 //Mouting all the routing for transaction, account, sync
-api.use("/transactions" , transactionsRouter)
-api.use("/accounts" , accountsRouter)
-api.use("/sync" , syncRouter)
+api.use("/transactions", transactionsRouter)
+api.use("/accounts", accountsRouter)
+api.use("/sync", syncRouter)
 
 app.use(API_PREFIX, api);
 
 // Any error thrown in a route ends up here. Express 5 forwards errors
 // from async handlers automatically, so routes don't need try/catch.
 app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status ?? 500).json({ error: err.message });
+    console.error(err);
+    res.status(err.status ?? 500).json({ error: err.message });
 });
 
 
