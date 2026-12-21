@@ -30,7 +30,7 @@ export function classify(transaction, rules, categoriesById) {
         categoryId,
         categoryName: category?.name ?? null,
         parentCategoryId,
-        parentCategoryName: parentCategoryId ? (categoriesById.get(parentCategoryId)?.name ?? null) : null;
+        parentCategoryName: parentCategoryId ? (categoriesById.get(parentCategoryId)?.name ?? null) : null
     };
 }
 
