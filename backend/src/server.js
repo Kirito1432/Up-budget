@@ -4,6 +4,7 @@ import express from 'express';
 import accountsRouter from "./routes/accounts.js"
 import transactionsRouter from "./routes/transactions.js"
 import syncRouter from "./routes/sync.js"
+import dashboardRouter from "./routes/dashboard.js"
 
 //Delcare the port of the server
 const port = process.env.PORT ?? 4000
@@ -23,6 +24,7 @@ api.get('/test', (req, res) => { res.json({ ok: true }) });
 api.use("/transactions", transactionsRouter)
 api.use("/accounts", accountsRouter)
 api.use("/sync", syncRouter)
+api.use("/dashboard" , dashboardRouter)
 
 app.use(API_PREFIX, api);
 

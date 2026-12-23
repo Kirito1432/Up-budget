@@ -44,7 +44,11 @@ export default function Transactions() {
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b text-left">
-                                <th className="py-2">Date</th><th>Description</th><th>Category</th><th>Account</th>
+                                <th className="py-2">Date</th>
+                                <th>Description</th>
+                                <th>Category</th>
+                                <th>Kind</th>
+                                <th>Account</th>
                                 <th className="text-right">Amount</th>
                             </tr>
                         </thead>
@@ -59,6 +63,7 @@ export default function Transactions() {
                                         )}
                                     </td>
                                     <td>{t.categoryName ?? "Uncategorised"}</td>
+                                    <td>{t.kind}</td>
                                     <td>{t.account.displayName}</td>
                                     <td className={`text-right tabular-nums ${t.amountCents > 0 ? "text-green-600" : ""}`}>
                                         {formatCents(t.amountCents)}
