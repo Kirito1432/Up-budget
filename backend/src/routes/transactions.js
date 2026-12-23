@@ -1,43 +1,38 @@
-//Route for frontend with transaction functionality
-
-import { Router } from "express"
-import { prisma } from "../lib/prisma.js"
+import { Router } from "express";
+import { loadTransactions } from "../services/analysis.js";
+import { monthRange } from "../lib/date.js";
 
 const router = Router();
 const PAGE_SIZE = 50;
 
-// GET /api/v1/transactions?month=2026-09&q=woolworths&accountId=...&page=1
-
 router.get("/", async (req, res) => {
-    const { month, q, accountId } = req.query;
-    const page = Number(req.query.page ?? 1)
-    const where = {
-        ...(month && { localDate: { startsWith: month } }),
-        ...(accountId && { accountId }),
-        ...(q && {
-            OR: [{ description: { contains: q } }, { rawText: { contains: q } }, { message: { contains: q } }],
-        }),
-    };
+    const { month, q, accountId, categoryId, kind } = req.query;
+    const page = Number(req.query.page ?? 1);
+    const range = month ? monthRange(month) : {};
 
-    const [rows, total, categories] = await Promise.all([
-        prisma.transaction.findMany({
-            where,
-            orderBy: { createdAt: "desc" },
-            skip: (page - 1) * PAGE_SIZE,
-            take: PAGE_SIZE,
-            include: { account: { select: { displayName: true } } },
-        }),
-        prisma.transaction.count({ where }),
-        prisma.category.findMany(),
-    ]);
+    let rows = await loadTransactions({
+        from: range.start,
+        to: range.end,
+        where: {
+            ...(accountId && { accountId }),
+            ...(q && { OR: [{ description: { contains: q } }, { rawText: { contains: q } }, { message: { contains: q } }] }),
+        },
+    });
+    if (categoryId) rows = rows.filter((t) => t.categoryId === categoryId || t.parentCategoryId === categoryId);
+    if (kind) rows = rows.filter((t) => t.kind === kind);
 
-    const names = new Map(categories.map((c) => [c.id, c.name]));
     res.json({
-        rows: rows.map((t) => ({ ...t, categoryName: names.get(t.upCategoryId) ?? null })),
-        total,
+        rows: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+        total: rows.length,
         page,
         pageSize: PAGE_SIZE,
     });
 });
 
-export default router
+router.get("/:id", async (req, res) => {
+    const [tx] = await loadTransactions({ where: { id: req.params.id } });
+    if (!tx) return res.status(404).json({ error: "Transaction not found" });
+    res.json(tx);
+});
+
+export default router;
